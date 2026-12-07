@@ -136,14 +136,18 @@ class MainActivity : Activity() {
     }
 
     private fun stopRecording() {
-        if (!RecorderService.isRecording) {
-            Toast.makeText(this, "No recording is active", Toast.LENGTH_SHORT).show()
-            updateStatus()
-            return
+        // Always send STOP: the UI's cached state can lag behind the service.
+        // The service safely handles STOP even if startup has not completed.
+        try {
+            startService(Intent(this, RecorderService::class.java).setAction(RecorderService.ACTION_STOP))
+            status.text = "Stop requested — finishing and saving the WAV file…"
+            startButton.isEnabled = false
+            stopButton.isEnabled = false
+            handler.post(refreshTask)
+            handler.postDelayed({ updateStatus(); refreshRecordings() }, 1200)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Could not send stop command: ${e.message}", Toast.LENGTH_LONG).show()
         }
-        startService(Intent(this, RecorderService::class.java).setAction(RecorderService.ACTION_STOP))
-        status.text = "Finishing WAV file… please wait."
-        handler.post(refreshTask)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -161,7 +165,8 @@ class MainActivity : Activity() {
         val recording = RecorderService.isRecording
         status.text = if (recording) "● RECORDING — stop to finish and save the WAV file." else "Ready. Your saved recordings appear below."
         startButton.isEnabled = !recording
-        stopButton.isEnabled = recording
+        // Keep STOP available even if the activity's process state is briefly stale.
+        stopButton.isEnabled = true
         if (!recording) refreshRecordings()
     }
 
