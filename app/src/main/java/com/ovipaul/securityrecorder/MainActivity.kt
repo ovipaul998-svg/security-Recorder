@@ -311,7 +311,9 @@ class MainActivity : Activity() {
     private fun rounded(color: Int, radiusDp: Int): GradientDrawable = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(radiusDp).toFloat()
-    }\n\n    private fun formatSize(bytes: Long): String =
+    }
+
+    private fun formatSize(bytes: Long): String =
         if (bytes < 1024L * 1024L) "${bytes / 1024L} KB" else String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
 
     override fun onDestroy() {
