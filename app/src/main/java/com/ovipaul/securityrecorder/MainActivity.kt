@@ -37,8 +37,6 @@ class MainActivity : Activity() {
     private val refreshTask = object : Runnable {
         override fun run() {
             updateStatus()
-            // Keep polling while the screen is visible so asynchronous service
-            // startup/finalization cannot leave the buttons in a stale state.
             handler.postDelayed(this, 500)
         }
     }
@@ -49,34 +47,74 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 24, 24, 20)
         }
-        val title = TextView(this).apply { text = "Safety Recorder"; textSize = 25f; gravity = Gravity.CENTER }
-        status = TextView(this).apply { textSize = 15f; gravity = Gravity.CENTER; setPadding(0, 12, 0, 12) }
-        startButton = Button(this).apply { text = "START RECORDING"; setOnClickListener { requestMicAndStart() } }
-        stopButton = Button(this).apply { text = "STOP & SAVE"; setOnClickListener { stopRecording() } }
-        val gestureHelp = TextView(this).apply {
-            text = "Quick controls (while this app is open): press Volume Down 6 times to start, or Volume Up 6 times to stop. Keep the app visible. Android does not allow this shortcut reliably while the screen is locked."
-            textSize = 13f
-            setPadding(4, 8, 4, 16)
+        val logo = TextView(this).apply {
+            text = "🛡"
+            textSize = 68f
+            gravity = Gravity.CENTER
+            setPadding(0, 12, 0, 0)
         }
-        val recordingsTitle = TextView(this).apply { text = "Saved recordings"; textSize = 20f; setPadding(0, 16, 0, 8) }
+        val title = TextView(this).apply { text = "SAFETY RECORDER"; textSize = 24f; gravity = Gravity.CENTER }
+        status = TextView(this).apply { textSize = 15f; gravity = Gravity.CENTER; setPadding(0, 12, 0, 12) }
+        startButton = Button(this).apply {
+            text = "START RECORDING"
+            textSize = 18f
+            minHeight = 68
+            setOnClickListener { requestMicAndStart() }
+        }
+        stopButton = Button(this).apply { text = "STOP & SAVE"; setOnClickListener { stopRecording() } }
+        val lockHelp = TextView(this).apply {
+            text = "Pocket shortcut: allow microphone and notifications. Then lock your phone and tap the START RECORDING action on the lock-screen notification."
+            textSize = 13f
+            setPadding(4, 8, 4, 12)
+        }
+        val gestureHelp = TextView(this).apply {
+            text = "While this app is open: press Volume Down 6 times to start, or Volume Up 6 times to stop. These volume shortcuts do not work reliably on the lock screen."
+            textSize = 13f
+            setPadding(4, 4, 4, 12)
+        }
+        val recordingsTitle = TextView(this).apply { text = "Saved recordings"; textSize = 20f; setPadding(0, 12, 0, 8) }
         recordingsList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(recordingsList) }
+        root.addView(logo)
         root.addView(title)
         root.addView(status)
-        root.addView(startButton)
+        root.addView(startButton, LinearLayout.LayoutParams(-1, -2))
         root.addView(stopButton)
+        root.addView(lockHelp)
         root.addView(gestureHelp)
         root.addView(recordingsTitle)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
         refreshRecordings()
         updateStatus()
+        requestQuickControlPermissions()
+    }
+
+    private fun requestQuickControlPermissions() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), MIC_SETUP_REQUEST)
+            return
+        }
+        requestNotificationPermissionOrShowShortcut()
+    }
+
+    private fun requestNotificationPermissionOrShowShortcut() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_REQUEST)
+        } else {
+            QuickControlNotification.show(this)
+        }
     }
 
     override fun onResume() {
         super.onResume()
         updateStatus()
         refreshRecordings()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
+            (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)) {
+            QuickControlNotification.show(this)
+        }
         handler.removeCallbacks(refreshTask)
         handler.post(refreshTask)
     }
@@ -139,8 +177,6 @@ class MainActivity : Activity() {
     }
 
     private fun stopRecording() {
-        // Always send STOP: the UI's cached state can lag behind the service.
-        // The service safely handles STOP even if startup has not completed.
         try {
             startService(Intent(this, RecorderService::class.java).setAction(RecorderService.ACTION_STOP))
             status.text = "Stop requested — finishing and saving the WAV file…"
@@ -155,11 +191,17 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == MIC_REQUEST) {
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startRecordingService()
-            else {
+        val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        when (requestCode) {
+            MIC_REQUEST -> if (granted) startRecordingService() else {
                 status.text = "Microphone permission denied."
                 Toast.makeText(this, "Allow microphone permission to record.", Toast.LENGTH_LONG).show()
+            }
+            MIC_SETUP_REQUEST -> if (granted) requestNotificationPermissionOrShowShortcut() else {
+                Toast.makeText(this, "Microphone permission is needed for recording.", Toast.LENGTH_LONG).show()
+            }
+            NOTIFICATION_REQUEST -> if (granted) QuickControlNotification.show(this) else {
+                Toast.makeText(this, "Allow notifications to use the lock-screen Start shortcut.", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -168,7 +210,6 @@ class MainActivity : Activity() {
         val recording = RecorderService.isRecording
         status.text = if (recording) "● RECORDING — stop to finish and save the WAV file." else "Ready. Your saved recordings appear below."
         startButton.isEnabled = !recording
-        // Keep STOP available even if the activity's process state is briefly stale.
         stopButton.isEnabled = true
         if (!recording) refreshRecordings()
     }
@@ -248,6 +289,8 @@ class MainActivity : Activity() {
 
     companion object {
         private const val MIC_REQUEST = 1001
+        private const val MIC_SETUP_REQUEST = 1002
+        private const val NOTIFICATION_REQUEST = 1003
         private const val GESTURE_PRESSES = 6
         private const val GESTURE_WINDOW_MS = 2500L
     }
