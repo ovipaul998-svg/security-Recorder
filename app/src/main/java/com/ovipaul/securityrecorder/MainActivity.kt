@@ -258,7 +258,7 @@ class MainActivity : Activity() {
             actions.addView(delete, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(info)
             row.addView(actions)
-            val divider = View(this).apply { setBackgroundColor(Color.TRANSPARENT) }\n            recordingsList.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+            recordingsList.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
     }
 
@@ -284,7 +284,23 @@ class MainActivity : Activity() {
         player = null
     }
 
-    private fun recordingDurationSeconds(file: File): Long = ((file.length() - 44L).coerceAtLeast(0L) / (44100L * 2L))\n\n    private fun formatDuration(totalSeconds: Long): String {\n        val hours = totalSeconds / 3600L\n        val minutes = (totalSeconds % 3600L) / 60L\n        val seconds = totalSeconds % 60L\n        return String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)\n    }\n\n    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()\n\n    private fun rounded(color: Int, radiusDp: Int): GradientDrawable = GradientDrawable().apply {\n        setColor(color)\n        cornerRadius = dp(radiusDp).toFloat()\n    }\n\n    private fun formatSize(bytes: Long): String =
+    private fun recordingDurationSeconds(file: File): Long =
+        (file.length() - 44L).coerceAtLeast(0L) / (44100L * 2L)
+
+    private fun formatDuration(totalSeconds: Long): String {
+        val hours = totalSeconds / 3600L
+        val minutes = (totalSeconds % 3600L) / 60L
+        val seconds = totalSeconds % 60L
+        return String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun rounded(color: Int, radiusDp: Int): GradientDrawable = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radiusDp).toFloat()
+    }\n\n    private fun formatSize(bytes: Long): String =
         if (bytes < 1024L * 1024L) "${bytes / 1024L} KB" else String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
 
     override fun onDestroy() {
