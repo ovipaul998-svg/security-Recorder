@@ -86,13 +86,14 @@ class RecorderService : Service() {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
                 val buffer = ByteArray(maxOf(minBuffer, 4096))
                 var totalBytes = 0L
+                var smoothedGain = 1.0f
                 try {
                     while (running.get()) {
                         val count = activeRecorder.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
                         if (count > 0) {
-                            // Raise quiet input digitally before saving. PCM is signed 16-bit
-                            // little-endian; clamp to prevent integer overflow / wraparound.
-                            applyInputGain(buffer, count, INPUT_GAIN)
+                            // Adaptively lift quieter speech while avoiding excessive gain
+                            // on already-loud sounds. This cannot recover sound the mic misses.
+                            smoothedGain = applyAdaptiveGain(buffer, count, smoothedGain)
                             activeFile.write(buffer, 0, count)
                             totalBytes += count
                         } else if (count < 0) {
@@ -135,8 +136,26 @@ class RecorderService : Service() {
     }
 
 
-    private fun applyInputGain(buffer: ByteArray, length: Int, gain: Float) {
+    private fun applyAdaptiveGain(buffer: ByteArray, length: Int, previousGain: Float): Float {
         var i = 0
+        var sampleCount = 0
+        var sumSquares = 0.0
+        while (i + 1 < length) {
+            val low = buffer[i].toInt() and 0xff
+            val high = buffer[i + 1].toInt()
+            val sample = ((high shl 8) or low).toShort().toInt()
+            sumSquares += sample.toDouble() * sample.toDouble()
+            sampleCount++
+            i += 2
+        }
+        if (sampleCount == 0) return previousGain
+
+        val rms = kotlin.math.sqrt(sumSquares / sampleCount).toFloat()
+        val desiredGain = if (rms < 1.0f) 1.0f else (TARGET_RMS / rms).coerceIn(1.0f, MAX_ADAPTIVE_GAIN)
+        // Smooth changes between audio blocks to reduce audible volume pumping.
+        val gain = previousGain + (desiredGain - previousGain) * GAIN_SMOOTHING
+
+        i = 0
         while (i + 1 < length) {
             val low = buffer[i].toInt() and 0xff
             val high = buffer[i + 1].toInt()
@@ -146,6 +165,7 @@ class RecorderService : Service() {
             buffer[i + 1] = ((amplified shr 8) and 0xff).toByte()
             i += 2
         }
+        return gain
     }
 
     private fun createRecorder(source: Int, rate: Int, minBuffer: Int): AudioRecord? {
@@ -264,6 +284,8 @@ class RecorderService : Service() {
         private const val ERROR_CHANNEL_ID = "safety_recorder_messages"
         private const val NOTIFICATION_ID = 7101
         private const val ERROR_NOTIFICATION_ID = 7102
-        private const val INPUT_GAIN = 3.0f
+        private const val TARGET_RMS = 5000.0f
+        private const val MAX_ADAPTIVE_GAIN = 4.0f
+        private const val GAIN_SMOOTHING = 0.25f
     }
 }
