@@ -2,6 +2,7 @@ package com.ovipaul.securityrecorder
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -34,6 +35,7 @@ class MainActivity : Activity() {
     private lateinit var stopButton: Button
     private var player: MediaPlayer? = null
     private var wasRecording = false
+    private var pendingDownloadFile: File? = null
     private var volumeDownCount = 0
     private var volumeUpCount = 0
     private var lastDownAt = 0L
@@ -255,21 +257,73 @@ class MainActivity : Activity() {
             }
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             val play = Button(this).apply { text = "PLAY"; setOnClickListener { playFile(file) } }
+            val download = Button(this).apply {
+                text = "DOWNLOAD"
+                setOnClickListener { downloadRecording(file) }
+            }
             val delete = Button(this).apply {
                 text = "DELETE"
-                setOnClickListener {
-                    stopPlayback()
-                    if (file.delete()) {
-                        Toast.makeText(this@MainActivity, "Recording deleted", Toast.LENGTH_SHORT).show()
-                        refreshRecordings()
-                    } else Toast.makeText(this@MainActivity, "Could not delete file", Toast.LENGTH_SHORT).show()
-                }
+                setOnClickListener { confirmDelete(file) }
             }
             actions.addView(play, LinearLayout.LayoutParams(0, -2, 1f))
+            actions.addView(download, LinearLayout.LayoutParams(0, -2, 1f))
             actions.addView(delete, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(info)
             row.addView(actions)
             recordingsList.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        }
+    }
+
+    private fun confirmDelete(file: File) {
+        AlertDialog.Builder(this)
+            .setTitle("Delete recording?")
+            .setMessage("Are you sure you want to permanently delete ${file.name}?")
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("DELETE") { _, _ ->
+                if (player != null) stopPlayback()
+                if (file.delete()) {
+                    Toast.makeText(this, "Recording deleted", Toast.LENGTH_SHORT).show()
+                    refreshRecordings()
+                } else {
+                    Toast.makeText(this, "Could not delete file", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .show()
+    }
+
+    private fun downloadRecording(file: File) {
+        try {
+            pendingDownloadFile = file
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "audio/wav"
+                putExtra(Intent.EXTRA_TITLE, file.name)
+            }
+            startActivityForResult(intent, DOWNLOAD_REQUEST)
+        } catch (e: Exception) {
+            pendingDownloadFile = null
+            Toast.makeText(this, "Could not open file picker: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    @Deprecated("Use Activity Result APIs in a future update")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != DOWNLOAD_REQUEST) return
+        val source = pendingDownloadFile
+        pendingDownloadFile = null
+        val destination = if (resultCode == RESULT_OK) data?.data else null
+        if (source == null || destination == null) {
+            Toast.makeText(this, "Download cancelled", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            contentResolver.openOutputStream(destination)?.use { output ->
+                source.inputStream().use { input -> input.copyTo(output) }
+            } ?: throw java.io.IOException("Unable to create destination file")
+            Toast.makeText(this, "Recording downloaded successfully", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Download failed: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -326,6 +380,7 @@ class MainActivity : Activity() {
         private const val MIC_REQUEST = 1001
         private const val MIC_SETUP_REQUEST = 1002
         private const val NOTIFICATION_REQUEST = 1003
+        private const val DOWNLOAD_REQUEST = 1004
         private const val GESTURE_PRESSES = 6
         private const val GESTURE_WINDOW_MS = 2500L
     }
