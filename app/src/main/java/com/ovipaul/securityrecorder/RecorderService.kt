@@ -79,6 +79,7 @@ class RecorderService : Service() {
 
             recorder = audio
             running.set(true)
+            recordingStartedAtElapsedRealtime = android.os.SystemClock.elapsedRealtime()
             isRecording = true
             val activeRecorder = audio
             val activeFile = file
@@ -115,6 +116,7 @@ class RecorderService : Service() {
                         worker = null
                         running.set(false)
                         isRecording = false
+                        recordingStartedAtElapsedRealtime = 0L
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
                     }
@@ -200,6 +202,7 @@ class RecorderService : Service() {
     private fun failStart(message: String) {
         running.set(false)
         isRecording = false
+        recordingStartedAtElapsedRealtime = 0L
         getSystemService(NotificationManager::class.java).notify(ERROR_NOTIFICATION_ID, buildErrorNotification(message))
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -280,12 +283,14 @@ class RecorderService : Service() {
         const val ACTION_STOP = "com.ovipaul.securityrecorder.STOP"
         @Volatile var isRecording: Boolean = false
             private set
+        @Volatile var recordingStartedAtElapsedRealtime: Long = 0L
+            private set
         private const val CHANNEL_ID = "safety_recording"
         private const val ERROR_CHANNEL_ID = "safety_recorder_messages"
         private const val NOTIFICATION_ID = 7101
         private const val ERROR_NOTIFICATION_ID = 7102
         private const val TARGET_RMS = 5000.0f
-        private const val MAX_ADAPTIVE_GAIN = 4.0f
+        private const val MAX_ADAPTIVE_GAIN = 10.0f // 20 dB maximum digital gain (10x amplitude)
         private const val GAIN_SMOOTHING = 0.25f
     }
 }
