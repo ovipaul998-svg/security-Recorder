@@ -64,19 +64,23 @@ class MainActivity : Activity() {
         startButton = Button(this).apply {
             text = "START RECORDING"
             textSize = 18f
-            minHeight = 68
+            minHeight = dp(64)
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(0, 145, 130), 16)
             setOnClickListener { requestMicAndStart() }
         }
         stopButton = Button(this).apply { text = "STOP & SAVE"; textSize = 16f; setTextColor(Color.WHITE); background = rounded(Color.rgb(180, 55, 65), 14); setOnClickListener { stopRecording() } }
         val lockHelp = TextView(this).apply {
             text = "Pocket shortcut: allow microphone and notifications. Then lock your phone and tap the START RECORDING action on the lock-screen notification."
-            textSize = 13f
-            setPadding(4, 8, 4, 12)
+            textSize = 12f
+            setTextColor(Color.rgb(170, 185, 205))
+            setPadding(dp(4), dp(8), dp(4), dp(12))
         }
         val gestureHelp = TextView(this).apply {
             text = "While this app is open: press Volume Down 6 times to start, or Volume Up 6 times to stop. These volume shortcuts do not work reliably on the lock screen."
-            textSize = 13f
-            setPadding(4, 4, 4, 12)
+            textSize = 12f
+            setTextColor(Color.rgb(170, 185, 205))
+            setPadding(dp(4), dp(4), dp(4), dp(12))
         }
         val recordingsTitle = TextView(this).apply { text = "SAVED RECORDINGS"; textSize = 17f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD); setPadding(0, dp(16), 0, dp(8)) }
         recordingsList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
