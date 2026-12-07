@@ -90,6 +90,9 @@ class RecorderService : Service() {
                     while (running.get()) {
                         val count = activeRecorder.read(buffer, 0, buffer.size, AudioRecord.READ_BLOCKING)
                         if (count > 0) {
+                            // Raise quiet input digitally before saving. PCM is signed 16-bit
+                            // little-endian; clamp to prevent integer overflow / wraparound.
+                            applyInputGain(buffer, count, INPUT_GAIN)
                             activeFile.write(buffer, 0, count)
                             totalBytes += count
                         } else if (count < 0) {
@@ -128,6 +131,20 @@ class RecorderService : Service() {
             try { audio?.release() } catch (_: Exception) {}
             target?.delete()
             failStart("Could not start recording: ${e.message ?: "audio error"}")
+        }
+    }
+
+
+    private fun applyInputGain(buffer: ByteArray, length: Int, gain: Float) {
+        var i = 0
+        while (i + 1 < length) {
+            val low = buffer[i].toInt() and 0xff
+            val high = buffer[i + 1].toInt()
+            val sample = ((high shl 8) or low).toShort().toInt()
+            val amplified = (sample * gain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            buffer[i] = (amplified and 0xff).toByte()
+            buffer[i + 1] = ((amplified shr 8) and 0xff).toByte()
+            i += 2
         }
     }
 
@@ -247,5 +264,6 @@ class RecorderService : Service() {
         private const val ERROR_CHANNEL_ID = "safety_recorder_messages"
         private const val NOTIFICATION_ID = 7101
         private const val ERROR_NOTIFICATION_ID = 7102
+        private const val INPUT_GAIN = 3.0f
     }
 }
