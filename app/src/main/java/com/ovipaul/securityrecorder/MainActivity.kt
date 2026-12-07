@@ -4,6 +4,10 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.View
 import android.media.MediaPlayer
 import android.os.Build
 import android.os.Bundle
@@ -29,6 +33,7 @@ class MainActivity : Activity() {
     private lateinit var startButton: Button
     private lateinit var stopButton: Button
     private var player: MediaPlayer? = null
+    private var wasRecording = false
     private var volumeDownCount = 0
     private var volumeUpCount = 0
     private var lastDownAt = 0L
@@ -45,7 +50,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 20)
+            setPadding(dp(20), dp(18), dp(20), dp(16))
+            setBackgroundColor(Color.rgb(10, 16, 29))
         }
         val logo = TextView(this).apply {
             text = "🛡"
@@ -53,15 +59,15 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(0, 12, 0, 0)
         }
-        val title = TextView(this).apply { text = "SAFETY RECORDER"; textSize = 24f; gravity = Gravity.CENTER }
-        status = TextView(this).apply { textSize = 15f; gravity = Gravity.CENTER; setPadding(0, 12, 0, 12) }
+        val title = TextView(this).apply { text = "SAFETY RECORDER"; textSize = 23f; gravity = Gravity.CENTER; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD); setPadding(0, dp(4), 0, dp(8)) }
+        status = TextView(this).apply { textSize = 16f; gravity = Gravity.CENTER; setTextColor(Color.rgb(145, 230, 210)); setPadding(dp(12), dp(16), dp(12), dp(16)); background = rounded(Color.rgb(21, 35, 52), 16) }
         startButton = Button(this).apply {
             text = "START RECORDING"
             textSize = 18f
             minHeight = 68
             setOnClickListener { requestMicAndStart() }
         }
-        stopButton = Button(this).apply { text = "STOP & SAVE"; setOnClickListener { stopRecording() } }
+        stopButton = Button(this).apply { text = "STOP & SAVE"; textSize = 16f; setTextColor(Color.WHITE); background = rounded(Color.rgb(180, 55, 65), 14); setOnClickListener { stopRecording() } }
         val lockHelp = TextView(this).apply {
             text = "Pocket shortcut: allow microphone and notifications. Then lock your phone and tap the START RECORDING action on the lock-screen notification."
             textSize = 13f
@@ -72,7 +78,7 @@ class MainActivity : Activity() {
             textSize = 13f
             setPadding(4, 4, 4, 12)
         }
-        val recordingsTitle = TextView(this).apply { text = "Saved recordings"; textSize = 20f; setPadding(0, 12, 0, 8) }
+        val recordingsTitle = TextView(this).apply { text = "SAVED RECORDINGS"; textSize = 17f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD); setPadding(0, dp(16), 0, dp(8)) }
         recordingsList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(recordingsList) }
         root.addView(logo)
@@ -230,7 +236,7 @@ class MainActivity : Activity() {
             return
         }
         files.forEach { file ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8, 10, 8, 10) }
+            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(12)); background = rounded(Color.rgb(21, 31, 48), 14) }
             val date = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(file.lastModified()))
             val info = TextView(this).apply {
                 text = "${file.name}\n$date • ${formatSize(file.length())}"
@@ -252,7 +258,7 @@ class MainActivity : Activity() {
             actions.addView(delete, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(info)
             row.addView(actions)
-            recordingsList.addView(row)
+            val divider = View(this).apply { setBackgroundColor(Color.TRANSPARENT) }\n            recordingsList.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         }
     }
 
@@ -278,7 +284,7 @@ class MainActivity : Activity() {
         player = null
     }
 
-    private fun formatSize(bytes: Long): String =
+    private fun recordingDurationSeconds(file: File): Long = ((file.length() - 44L).coerceAtLeast(0L) / (44100L * 2L))\n\n    private fun formatDuration(totalSeconds: Long): String {\n        val hours = totalSeconds / 3600L\n        val minutes = (totalSeconds % 3600L) / 60L\n        val seconds = totalSeconds % 60L\n        return String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)\n    }\n\n    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()\n\n    private fun rounded(color: Int, radiusDp: Int): GradientDrawable = GradientDrawable().apply {\n        setColor(color)\n        cornerRadius = dp(radiusDp).toFloat()\n    }\n\n    private fun formatSize(bytes: Long): String =
         if (bytes < 1024L * 1024L) "${bytes / 1024L} KB" else String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
 
     override fun onDestroy() {
