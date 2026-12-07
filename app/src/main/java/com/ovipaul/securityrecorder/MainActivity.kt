@@ -37,7 +37,9 @@ class MainActivity : Activity() {
     private val refreshTask = object : Runnable {
         override fun run() {
             updateStatus()
-            if (RecorderService.isRecording) handler.postDelayed(this, 700)
+            // Keep polling while the screen is visible so asynchronous service
+            // startup/finalization cannot leave the buttons in a stale state.
+            handler.postDelayed(this, 500)
         }
     }
 
@@ -75,7 +77,8 @@ class MainActivity : Activity() {
         super.onResume()
         updateStatus()
         refreshRecordings()
-        if (RecorderService.isRecording) handler.post(refreshTask)
+        handler.removeCallbacks(refreshTask)
+        handler.post(refreshTask)
     }
 
     override fun onPause() {
