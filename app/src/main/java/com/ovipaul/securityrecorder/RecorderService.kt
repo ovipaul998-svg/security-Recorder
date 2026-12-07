@@ -47,7 +47,11 @@ class RecorderService : Service() {
         val minBuffer = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         if (minBuffer <= 0) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return }
         try {
-            val audio = AudioRecord(MediaRecorder.AudioSource.UNPROCESSED, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBuffer * 2)
+            var audio = AudioRecord(MediaRecorder.AudioSource.UNPROCESSED, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBuffer * 2)
+            if (audio.state != AudioRecord.STATE_INITIALIZED) {
+                audio.release()
+                audio = AudioRecord(MediaRecorder.AudioSource.MIC, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, minBuffer * 2)
+            }
             if (audio.state != AudioRecord.STATE_INITIALIZED) { audio.release(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); return }
             recorder = audio
             val dir = File(getExternalFilesDir(Environment.DIRECTORY_MUSIC), "SafetyRecorder")
