@@ -214,10 +214,16 @@ class MainActivity : Activity() {
 
     private fun updateStatus() {
         val recording = RecorderService.isRecording
-        status.text = if (recording) "● RECORDING — stop to finish and save the WAV file." else "Ready. Your saved recordings appear below."
+        if (recording) {
+            val elapsed = ((SystemClock.elapsedRealtime() - RecorderService.recordingStartedAtElapsedRealtime) / 1000L).coerceAtLeast(0L)
+            status.text = "● RECORDING\n${formatDuration(elapsed)} elapsed\nStop to finish and save"
+        } else {
+            status.text = "READY\nYour recordings are saved on this device"
+        }
         startButton.isEnabled = !recording
-        stopButton.isEnabled = true
-        if (!recording) refreshRecordings()
+        stopButton.isEnabled = recording
+        if (wasRecording && !recording) refreshRecordings()
+        wasRecording = recording
     }
 
     private fun recordingsDirectory(): File = File(getExternalFilesDir(Environment.DIRECTORY_MUSIC), "SafetyRecorder")
@@ -239,8 +245,9 @@ class MainActivity : Activity() {
             val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(12), dp(12), dp(12)); background = rounded(Color.rgb(21, 31, 48), 14) }
             val date = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(file.lastModified()))
             val info = TextView(this).apply {
-                text = "${file.name}\n$date • ${formatSize(file.length())}"
-                textSize = 14f
+                text = "${file.name}\n$date\nDuration: ${formatDuration(recordingDurationSeconds(file))} • ${formatSize(file.length())}"
+                textSize = 13f
+                setTextColor(Color.rgb(225, 233, 245))
             }
             val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             val play = Button(this).apply { text = "PLAY"; setOnClickListener { playFile(file) } }
