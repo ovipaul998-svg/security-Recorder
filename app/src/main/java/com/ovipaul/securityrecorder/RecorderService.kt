@@ -38,7 +38,7 @@ class RecorderService : Service() {
 
     private fun beginRecording() {
         createNotificationChannel()
-        val notification = buildNotification()
+        getSystemService(NotificationManager::class.java).cancel(QuickControlNotification.NOTIFICATION_ID)\n        val notification = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         } else startForeground(NOTIFICATION_ID, notification)
